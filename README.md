@@ -13,7 +13,7 @@ Markdown fragments are inserted into the contents of a page markdown file by rep
 ## Features
 
 - Inserts reusable markdown partials into page markdown by replacing include markers
-- **ESM-only**, requires Node >= 22. CommonJS consumers can `require()` it via Node 22's `require(esm)` support.
+- **ESM-only**, requires Node >= 22. CommonJS projects on Node 22.12 or newer can still load it; the plugin is the `default` property of the loaded module.
 
 ## Installation
 
@@ -21,7 +21,7 @@ Markdown fragments are inserted into the contents of a page markdown file by rep
 $ npm install --save metalsmith-markdown-partials
 ```
 
-This package is ESM-only and requires Node >= 22. CommonJS projects on Node 22 can still consume it with `require('metalsmith-markdown-partials')` thanks to Node's `require(esm)` support.
+This package is ESM-only and requires Node >= 22. CommonJS projects on Node 22.12 or newer can still load it, because Node can load ES modules from CommonJS there; the plugin is the `default` property of the loaded module.
 
 ## Usage
 
