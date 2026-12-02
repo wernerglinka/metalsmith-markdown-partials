@@ -29,6 +29,20 @@ function normalizeOptions(options) {
 }
 
 /**
+ * Get the name of the partials directory from the libraryPath option
+ * @param {String} libraryPath - The libraryPath option
+ * @returns {String} The last path segment
+ */
+function getLibraryName(libraryPath) {
+  const segments = String(libraryPath).split(/[\\/]/).filter(Boolean);
+  const name = segments[segments.length - 1];
+  if (!name || name === '.' || name === '..') {
+    throw new Error(`metalsmith-markdown-partials: libraryPath "${libraryPath}" does not name a directory`);
+  }
+  return name;
+}
+
+/**
  * Extract markdown partials from files and prepare them for insertion
  *
  * @param {Object} files - The metalsmith file object
@@ -39,9 +53,12 @@ function normalizeOptions(options) {
 function getMarkdownIncludes(files, options, debug) {
   const markdownIncludes = [];
 
-  // Extract the library name from the path
-  const libraryPath = options.libraryPath.slice(0, -1).split('/');
-  const libraryName = libraryPath[libraryPath.length - 1];
+  // Only the last segment of libraryPath is used: it is the name of the
+  // partials directory inside the Metalsmith source directory, and therefore
+  // the prefix of the partials' keys in the files object. A trailing slash is
+  // optional.
+  const libraryName = getLibraryName(options.libraryPath);
+  const libraryPrefix = `${libraryName}/`;
 
   debug('Processing markdown files with libraryName: %s', libraryName);
 
@@ -63,7 +80,7 @@ function getMarkdownIncludes(files, options, debug) {
      * Also check that file does NOT start with libraryName as
      * the markdown partials library is also located in the content folder
      */
-    if (file.endsWith(options.fileSuffix) && !file.startsWith(libraryName)) {
+    if (file.endsWith(options.fileSuffix) && !file.startsWith(libraryPrefix)) {
       // Guard against files whose contents are missing or not a Buffer
       if (!Buffer.isBuffer(files[file].contents)) {
         return;
@@ -83,7 +100,7 @@ function getMarkdownIncludes(files, options, debug) {
       matches.forEach((marker) => {
         // Extract the filename from the marker
         const markerFileName = marker.replaceAll(' ', '').replace(`${markerStart}"`, '').replace(`"${markerEnd}`, '');
-        const partialKey = `${libraryName}/${markerFileName}`;
+        const partialKey = `${libraryPrefix}${markerFileName}`;
 
         // Check if partial file exists
         if (!files[partialKey]) {
@@ -113,7 +130,7 @@ function getMarkdownIncludes(files, options, debug) {
 
   // Remove markdown-partials from metalsmith build process
   Object.keys(files).forEach((file) => {
-    if (file.startsWith(libraryName)) {
+    if (file.startsWith(libraryPrefix)) {
       delete files[file];
     }
   });
@@ -135,15 +152,15 @@ function resolveMarkdownIncludes(files, markdownIncludes, debug) {
   markdownIncludes.forEach((markdownInclude) => {
     const fileData = files[markdownInclude.file];
 
-    // replace the include marker with the actual include file content
-    try {
-      const contents = fileData.contents.toString();
-      fileData.contents = Buffer.from(contents.replace(markdownInclude.marker, markdownInclude.markerReplacement));
-      debug('Replaced marker in %s', markdownInclude.file);
-    } catch (e) {
-      debug('Error replacing marker in %s: %s', markdownInclude.file, e.message);
-      console.error(`Error replacing marker in ${markdownInclude.file}:`, e);
-    }
+    // Replace every occurrence of the marker, so a partial included more than
+    // once on a page is inserted each time. The replacement is a function on
+    // purpose: a replacement string would have its `$` sequences ($$, $&, $1)
+    // interpreted, corrupting any partial that contains a dollar sign.
+    const contents = fileData.contents.toString();
+    fileData.contents = Buffer.from(
+      contents.replaceAll(markdownInclude.marker, () => markdownInclude.markerReplacement)
+    );
+    debug('Replaced marker in %s', markdownInclude.file);
   });
 }
 
