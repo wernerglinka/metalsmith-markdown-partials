@@ -30,24 +30,30 @@ import mdPartials from 'metalsmith-markdown-partials';
 
 metalsmith.use(
   mdPartials({
-    libraryPath: './markdown-partials/',
+    libraryPath: './md-library/',
     fileSuffix: '.md.njk'
   })
 );
 ```
 
+The plugin works on Markdown source, so it must run before the plugin that converts Markdown to HTML.
+
 ## Options
 
 **libraryPath**
 
-The default libraryPath is `./markdown-partials/`. This default assumes that all pages are located in `./src/` so the markdown partials are located inside the metalsmith source directory.
+The default libraryPath is `./src/content/md-library/`.
+
+Only the last segment of the path is used. It is the name of the partials directory, and that directory must sit at the top level of the Metalsmith source directory, because partials are read from the Metalsmith files object and not from disk. With the default, and a source directory of `./src/content`, partials live in `./src/content/md-library/`. The leading segments are not checked, so `'./md-library/'`, `'md-library'` and the default all mean the same thing. A trailing slash is optional.
+
+Every file in that directory is removed from the build after the partials have been inserted.
 
 ```js
 import mdPartials from 'metalsmith-markdown-partials';
 
 metalsmith(import.meta.dirname).use(
   mdPartials({
-    libraryPath: './markdown-partials/'
+    libraryPath: './md-library/'
   })
 );
 ```
@@ -82,11 +88,17 @@ A markdown file that will be transformed into an html file via a template
 
 A markdown file to be inserted into a Page Markdown file
 
-Markdown partials are located in a separate directory, for example `/markdown-library/`. This directory should be located inside `/src/` .
+Markdown partials are located in a separate directory at the top level of the Metalsmith source directory, for example `md-library/`.
 
 Partial markdown files have the extention `.md`. A markdown partial file does NOT have frontmatter metadata, only the markdown to be inserted into a page markdown file.
 
-The markdown partials directory's default location is `./src/markdown-library/`. The partials directory can be set via the libraryPath option.
+The directory name is set via the libraryPath option, see above.
+
+A few rules:
+
+- The marker names a file relative to the partials directory. A partial can be included any number of times, on one page or on many.
+- The partial is inserted verbatim. Partials are not scanned for markers, so a partial cannot include another partial.
+- If the named partial does not exist, the marker is left in the page and the build continues. The miss is reported in the debug output only, so check for leftover `{#md` text if a partial does not appear.
 
 ## Examples
 
@@ -156,7 +168,7 @@ To use this plugin with the Metalsmith CLI, add `metalsmith-markdown-partials` t
   "plugins": [
     {
       "metalsmith-markdown-partials": {
-        "libraryPath": "./markdown-partials/",
+        "libraryPath": "./md-library/",
         "fileSuffix": ".md.njk"
       }
     }

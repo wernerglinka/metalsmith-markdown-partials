@@ -26,8 +26,9 @@ phases:
    skipped rather than treated as fatal, because a missing partial is a
    localized authoring error. A `Set` keyed by `file:marker` prevents the same
    marker in the same file from being queued twice.
-2. **Resolve** (`resolveMarkdownIncludes`). Replace each recorded marker in its
-   file's contents with the partial's contents.
+2. **Resolve** (`resolveMarkdownIncludes`). Replace every occurrence of each
+   recorded marker in its file's contents with the partial's contents. One
+   queued entry therefore covers a partial that a page includes several times.
 
 After collection, every file that belongs to the partials library is deleted
 from the Metalsmith files object so the partials themselves are not emitted as
@@ -38,9 +39,16 @@ standalone pages.
 `fileSuffix` exists because the meaningful extension depends on the rest of the
 pipeline: a raw `.md` page, or `.md.njk` when metalsmith-in-place or
 metalsmith-layouts run a templating pass. The plugin must match whatever the
-page files are actually named at this point in the build. The
-`!file.startsWith(libraryName)` check keeps the plugin from trying to process
-the partials themselves, which also live under the source tree.
+page files are actually named at this point in the build. The check that a
+file's key does not start with `<libraryName>/` keeps the plugin from trying
+to process the partials themselves, which also live under the source tree.
+
+`libraryName` is the last segment of `libraryPath`. The rest of the path is
+ignored: partials come from the files object, whose keys are relative to the
+Metalsmith source directory, so the only thing the plugin can use is the
+directory's name at the top of that tree. The option keeps its path-like form
+for compatibility. The prefix includes the slash, so a page called
+`md-library-notes.md` is not mistaken for part of the library.
 
 ## Ordering
 
@@ -51,14 +59,22 @@ would not process.
 
 ## Invariants and failure modes
 
-- **Marker replacement is literal.** Replacement matches the exact marker
-  string, so a partial name uniquely identifies its marker.
+- **Marker replacement is literal on both sides.** The exact marker string is
+  matched, and the partial is inserted through a replacement function, never
+  a replacement string, because `String.prototype.replace` interprets `$$`,
+  `$&` and `$1` in a string and would corrupt a partial containing a dollar
+  sign.
+- **Single pass.** Inserted partials are not scanned again, so partials do not
+  nest and an include cycle cannot occur.
 - **Buffer contents.** Files are read via `contents.toString()`; the collector
   skips any file whose `contents` is not a Buffer, guarding against malformed
   entries.
-- **Errors propagate.** The plugin body is wrapped in try/catch and routes any
-  throw to `done(err)` via `setImmediate`, so a failure fails the build rather
-  than silently emitting an unresolved marker.
+- **Errors propagate, with one exception.** The plugin body is wrapped in
+  try/catch and routes any throw to `done(err)` via `setImmediate`; nothing
+  is caught and logged along the way. The exception is the missing partial
+  described above: its marker stays in the page and only the debug output
+  says so. Whether that should fail the build is an open question; it has
+  not been changed because existing sites may rely on it.
 - **Partials are removed from output.** Every file under the library directory
   is deleted from `files` after collection, so partials never ship as pages.
 - **No option mutation across runs.** Options are normalized into a fresh
